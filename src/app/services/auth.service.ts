@@ -18,27 +18,14 @@ export class AuthService {
     }
   }
 
-  login(login: string, senha: string): Observable<Usuario> {
-       console.log('--- TENTANDO LOGIN ---');
-    console.log('URL da API:', this.apiUrl);
+ login(login: string, senha: string): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}/auth/login`, { login, senha }).pipe(
+      map(resposta => {
+        
+        const user = resposta.usuario;
     
-    return this.http.get<Usuario[]>(`${this.apiUrl}/usuarios`).pipe(
-      map(lista => {
-        console.log('Dados recebidos do banco:', lista); // Vai mostrar a lista inteira
-        
-        if (!lista || !Array.isArray(lista)) {
-          throw new Error('Erro ao ler dados da API');
-        }
-
-        const user = lista.find(u => u.login === login && u.senha === senha);
-        
-        if (!user) {
-          console.log('Usuário não encontrado com essas credenciais.');
-          throw new Error('Login ou senha inválidos');
-        }
-        
-        console.log('Usuário encontrado:', user);
         localStorage.setItem('usuario', JSON.stringify(user));
+        localStorage.setItem('token', resposta.token); 
         this.usuarioAtual.next(user);
         return user;
       })
@@ -47,6 +34,7 @@ export class AuthService {
 
   logout() {
     localStorage.removeItem('usuario');
+    localStorage.removeItem('token');
     this.usuarioAtual.next(null);
   }
 
@@ -55,19 +43,27 @@ export class AuthService {
   }
    //para cadastrar usuario no chefe-tabs
     cadastrarUsuario(usuario: any) {
-    return this.http.post(`${this.apiUrl}/usuarios`, usuario);
+     if (!usuario) throw new Error('usuario é obrigatório');
+     return this.http.post(`${this.apiUrl}/eleitores`, usuario);
   }
    get usuarioLogadoValue() {
     return this.usuarioAtual.value;
   }
     listarUsuarios(): Observable<any[]> {
-    return this.http.get<any[]>(`${this.apiUrl}/usuarios`);
+    return this.http.get<any[]>(`${this.apiUrl}/eleitores`);
   }
 
   excluirUsuario(id: string): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/usuarios/${id}`);
+    return this.http.delete(`${this.apiUrl}/eleitores/${id}`);
   }
     atualizarUsuario(id: string, usuario: any): Observable<any> {
-    return this.http.put(`${this.apiUrl}/usuarios/${id}`, usuario);
+    return this.http.put(`${this.apiUrl}/eleitores/${id}`, usuario);
   }
+  atualizarPerfil(dados: { nome: string; login: string; senha: string }): Observable<any> {
+  return this.http.put(`${this.apiUrl}/perfil`, dados);
+}
+  atualizarUsuarioLocal(usuario: Usuario) {
+  this.usuarioAtual.next(usuario);
+  localStorage.setItem('usuario', JSON.stringify(usuario));
+}
 }

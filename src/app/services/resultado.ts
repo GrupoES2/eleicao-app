@@ -6,10 +6,10 @@ import { Observable } from 'rxjs';
 @Injectable({ providedIn: 'root' })
 export class ResultadoService {
   private apiUrl = environment.apiUrl;
+
   constructor(private http: HttpClient) {}
 
-  // Pega todos os candidatos com seus votos
-  buscarResultados(): Observable<any[]> {
-    return this.http.get<any[]>(`${this.apiUrl}/candidatos`);
+  buscarApuracao(eleicaoId: number): Observable<any> {
+  return this.http.get(`${this.apiUrl}/eleicoes/${eleicaoId}/apuracao`);
   }
 }

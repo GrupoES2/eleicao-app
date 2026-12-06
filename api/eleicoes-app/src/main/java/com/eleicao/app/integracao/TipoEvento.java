@@ -1,0 +1,5 @@
+package com.eleicao.app.integracao;
+
+public enum TipoEvento {
+    ELEICAO_ATUALIZADA, ELEITOR_ATUALIZADO, ELEITOR_REMOVIDO, CANDIDATO_ATUALIZADO, CANDIDATO_REMOVIDO
+}

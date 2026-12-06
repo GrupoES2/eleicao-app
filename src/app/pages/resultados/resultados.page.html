@@ -10,6 +10,7 @@
 </ion-header>
 
 <ion-content class="ion-padding">
+
   
   <ion-refresher slot="fixed" (ionRefresh)="carregarResultados($event)">
     <ion-refresher-content></ion-refresher-content>
@@ -28,6 +29,10 @@
     
     <ion-card-header>
       <ion-card-title>{{ grupo.cargo }}</ion-card-title>
+
+      <ion-card-subtitle style="margin-top: 5px; color: gray;">
+      Data: {{ grupo.data | date:'dd/MM/yyyy' }} | Turno: {{ grupo.turno }}
+      </ion-card-subtitle>
       
       <!-- Status da Eleição -->
   <div style="text-align: center; margin-top: 10px;">

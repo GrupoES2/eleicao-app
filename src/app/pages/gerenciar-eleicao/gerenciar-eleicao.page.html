@@ -8,7 +8,7 @@
   <!-- Botão de Criar Eleição (FAB) - Fica flutuando no canto inferior direito -->
   <ion-fab vertical="bottom" horizontal="end" slot="fixed">
     <ion-fab-button (click)="criarEleicao()">
-      <ion-icon name="add-outline"></ion-icon>
+      <ion-icon name="add-outline" style="color: white;"></ion-icon>
     </ion-fab-button>
   </ion-fab>
 
@@ -23,7 +23,7 @@
   <ion-card *ngFor="let eleicao of eleicoes">
     <ion-card-header>
       <div style="display: flex; justify-content: space-between; align-items: center;">
-        <ion-card-title>{{ eleicao.cargo }}</ion-card-title>
+       <ion-card-title>Eleição {{ eleicao.data | date:'dd/MM/yyyy' }} - {{ eleicao.turno }}º Turno</ion-card-title>
         <ion-button fill="clear" style="color: white;" (click)="excluirEleicao(eleicao)">
           <ion-icon name="trash-bin-outline"></ion-icon>
         </ion-button>
@@ -32,7 +32,7 @@
     
     
     <ion-card-content>
-      <p><strong>Data:</strong> {{ eleicao.data }} | <strong>Turno:</strong> {{ eleicao.turno }}</p>
+      <p><strong>Data:</strong> {{ eleicao.data | date:'dd/MM/yyyy' }} | <strong>Turno:</strong> {{ eleicao.turno }}</p>
       <p><strong>Horário:</strong> {{ eleicao.horarioAbertura }} às {{ eleicao.horarioEncerramento }}</p>
       
       <h2 style="text-align: center; margin-top: 10px;">

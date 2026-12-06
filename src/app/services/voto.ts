@@ -8,11 +8,11 @@ export class VotoService {
   private apiUrl = environment.apiUrl;
   constructor(private http: HttpClient) {}
 
-  buscarVotosDoEleitor(eleitorId: string | number): Observable<any[]> {
-    return this.http.get<any[]>(`${this.apiUrl}/votos?eleitorId=${eleitorId}`);
+  buscarMeusVotos(eleicaoId: number): Observable<string[]> {
+  return this.http.get<string[]>(`${this.apiUrl}/eleicoes/${eleicaoId}/votos/meus-votos`);
   }
 
-  registrarVoto(voto: any): Observable<any> {
-    return this.http.post(`${this.apiUrl}/votos`, voto);
+   registrarVoto(eleicaoId: number, voto: { candidatoId: number }): Observable<any> {
+    return this.http.post(`${this.apiUrl}/eleicoes/${eleicaoId}/votos`, voto);
   }
 }

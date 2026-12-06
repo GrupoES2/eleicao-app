@@ -21,15 +21,16 @@ import { addOutline, trashBinOutline } from 'ionicons/icons';
       IonToolbar, IonTitle,IonButton,IonBadge, IonFab, IonFabButton
     ]
 })
+
 export class GerenciarEleicaoPage implements OnInit {
-  eleicoes: Eleicao[] = [];
+  eleicoes: any[] = [];
   carregando = true;
 
   constructor(
-    private eleicaoService: EleicaoService, 
+    private eleicaoService: EleicaoService,
     private cd: ChangeDetectorRef,
     private alertController: AlertController
-  ) {addIcons({ addOutline, trashBinOutline });}
+  ) {}
 
   ngOnInit() {
     this.carregarStatus();
@@ -43,7 +44,8 @@ export class GerenciarEleicaoPage implements OnInit {
         this.carregando = false;
         this.cd.detectChanges();
       },
-      error: () => {
+      error: (err) => {
+        console.error('Erro ao listar eleições:', err);
         this.carregando = false;
         this.cd.detectChanges();
       }
@@ -52,32 +54,28 @@ export class GerenciarEleicaoPage implements OnInit {
 
   async criarEleicao() {
     const alerta = await this.alertController.create({
-      header: 'Cadastrar Nova Eleição',
+      header: 'Nova Eleição',
       inputs: [
-        { name: 'cargo', type: 'text', placeholder: 'Cargo (Ex: Presidente)' },
         { name: 'data', type: 'date', placeholder: 'Data' },
-        { name: 'turno', type: 'text', placeholder: 'Turno (Ex: Único)' },
-        { name: 'abertura', type: 'time', placeholder: 'Horário Abertura' },
-        { name: 'encerramento', type: 'time', placeholder: 'Horário Encerramento' }
+        { name: 'turno', type: 'number', placeholder: 'Turno (1 ou 2)' },
+        { name: 'abertura', type: 'time', placeholder: 'Abertura' },
+        { name: 'encerramento', type: 'time', placeholder: 'Encerramento' }
       ],
       buttons: [
         { text: 'Cancelar', role: 'cancel' },
         {
           text: 'Criar',
           handler: (data) => {
-            if (data.cargo && data.data && data.turno && data.abertura && data.encerramento) {
+            if (data.data && data.turno && data.abertura && data.encerramento) {
               const novaEleicao = {
-                cargo: data.cargo,
-                data: data.data,
-                turno: data.turno,
-                horarioAbertura: data.abertura,
-                horarioEncerramento: data.encerramento,
-                status: 'AGENDADA' // Sempre nasce agendada
+                data: data.data, // formato YYYY-MM-DD
+                turno: Number(data.turno), // Spring espera Integer
+                horarioAbertura: data.abertura + ":00", // Spring espera HH:MM:SS
+                horarioEncerramento: data.encerramento + ":00"
               };
-              
               this.eleicaoService.criar(novaEleicao).subscribe({
                 next: () => this.carregarStatus(),
-                error: () => alert('Erro ao criar eleição.')
+                error: (err) => alert('Erro ao criar eleição. Veja o console.')
               });
             } else {
               alert('Preencha todos os campos!');
@@ -89,10 +87,24 @@ export class GerenciarEleicaoPage implements OnInit {
     await alerta.present();
   }
 
-  async excluirEleicao(eleicao: Eleicao) {
+  mudarStatus(eleicao: any, novoStatus: string) {
+    if (novoStatus === 'ABERTA') {
+      this.eleicaoService.abrir(eleicao.id).subscribe({
+        next: () => this.carregarStatus(),
+        error: (err) => alert('Erro ao abrir votação.')
+      });
+    } else if (novoStatus === 'ENCERRADA') {
+      this.eleicaoService.encerrar(eleicao.id).subscribe({
+        next: () => this.carregarStatus(),
+        error: (err) => alert('Erro ao encerrar votação.')
+      });
+    }
+  }
+
+   async excluirEleicao(eleicao: any) {
     const alerta = await this.alertController.create({
       header: 'Confirmar Exclusão',
-      message: `Deseja excluir a eleição para ${eleicao.cargo}?`,
+      message: `Deseja realmente excluir a eleição do dia ${eleicao.data}?`,
       buttons: [
         { text: 'Cancelar', role: 'cancel' },
         {
@@ -101,23 +113,12 @@ export class GerenciarEleicaoPage implements OnInit {
           handler: () => {
             this.eleicaoService.excluir(eleicao.id).subscribe({
               next: () => this.carregarStatus(),
-              error: () => alert('Erro ao excluir.')
+              error: (err) => alert('Erro ao excluir. Não é possível excluir uma eleição que já foi aberta ou encerrada.')
             });
           }
         }
       ]
     });
     await alerta.present();
-  }
-
-  // Muda o status de AGENDADA -> ABERTA ou ABERTA -> ENCERRADA
-  mudarStatus(eleicao: Eleicao, novoStatus: string) {
-    this.eleicaoService.atualizarStatus(eleicao.id, novoStatus).subscribe({
-      next: () => {
-        eleicao.status = novoStatus as any;
-        this.cd.detectChanges();
-      },
-      error: () => alert('Erro ao mudar o status.')
-    });
   }
 }

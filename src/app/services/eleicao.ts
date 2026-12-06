@@ -1,25 +1,31 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
-import { Eleicao } from '../models/eleicao.model';
 import { Observable } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
 export class EleicaoService {
   private apiUrl = environment.apiUrl;
-  
+
   constructor(private http: HttpClient) {}
 
-  listar(): Observable<Eleicao[]> {
-    return this.http.get<Eleicao[]>(`${this.apiUrl}/eleicoes`);
+  listar(): Observable<any[]> {
+    const token = localStorage.getItem('token');
+    const headers = { Authorization: `Bearer ${token}` };
+    return this.http.get<any[]>(`${this.apiUrl}/eleicoes`, { headers });
   }
 
-  criar(eleicao: any): Observable<Eleicao> {
-    return this.http.post<Eleicao>(`${this.apiUrl}/eleicoes`, eleicao);
+  criar(eleicao: any): Observable<any> {
+    return this.http.post(`${this.apiUrl}/eleicoes`, eleicao);
   }
 
-  atualizarStatus(id: string | number, status: string): Observable<Eleicao> {
-    return this.http.patch<Eleicao>(`${this.apiUrl}/eleicoes/${id}`, { status: status });
+ 
+  abrir(id: string | number): Observable<any> {
+    return this.http.post(`${this.apiUrl}/eleicoes/${id}/abertura`, {});
+  }
+
+  encerrar(id: string | number): Observable<any> {
+    return this.http.post(`${this.apiUrl}/eleicoes/${id}/encerramento`, {});
   }
 
   excluir(id: string | number): Observable<any> {

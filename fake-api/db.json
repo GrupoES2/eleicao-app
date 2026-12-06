@@ -121,7 +121,7 @@
       "nome": "A",
       "numero": 12,
       "cargo": "Governador",
-      "votos": 5,
+      "votos": 6,
       "id": "2T5mjMxOi2o"
     },
     {
@@ -129,7 +129,7 @@
       "numero": 10,
       "cargo": "Deputado Federal",
       "partido": "VELHO",
-      "votos": 3,
+      "votos": 4,
       "id": "HfVvxbrniIs"
     }
   ],
@@ -273,6 +273,20 @@
       "candidatoId": "HfVvxbrniIs",
       "cargo": "Deputado Federal",
       "id": "cj24UFgHiUA"
+    },
+    {
+      "eleitorId": "2",
+      "eleicaoId": "ngpVLQ9hgZI",
+      "candidatoId": "HfVvxbrniIs",
+      "cargo": "Deputado Federal",
+      "id": "EjT6ngD7AiI"
+    },
+    {
+      "eleitorId": "2",
+      "eleicaoId": "2",
+      "candidatoId": "2T5mjMxOi2o",
+      "cargo": "Governador",
+      "id": "Vq5szF_lKqk"
     }
   ],
   "$schema": "./node_modules/json-server/schema.json"

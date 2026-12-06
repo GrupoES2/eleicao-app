@@ -54,62 +54,49 @@ export class TabsChefePage {
     await alerta.present();
   }
   // Função de alterar a senha
-  async editarPerfil() {
-    const usuario = this.authService.usuarioLogadoValue;
-    if (!usuario) return;
+async editarPerfil() {
+  const usuario = this.authService.usuarioLogadoValue;
+  if (!usuario) return;
 
-    const alerta = await this.alertController.create({
-      header: 'Editar Meu Perfil',
-      inputs: [
-        {
-          name: 'nome',
-          type: 'text',
-          value: usuario.nome,
-          placeholder: 'Nome'
-        },
-        {
-          name: 'login',
-          type: 'text',
-          value: usuario.login,
-          placeholder: 'Login'
-        },
-        {
-          name: 'senha',
-          type: 'password',
-          value: usuario.senha,
-          placeholder: 'Nova Senha'
-        }
-      ],
-      buttons: [
-        { text: 'Cancelar', role: 'cancel' },
-        {
-          text: 'Salvar',
-          handler: (data) => {
-            if (data.nome && data.login && data.senha) {
-              const usuarioAtualizado = { 
-                ...usuario, 
-                nome: data.nome, 
-                login: data.login, 
-                senha: data.senha 
-              };
-              
-              this.authService.atualizarUsuario(String(usuario.id), usuarioAtualizado).subscribe({
-                next: () => {
-                  alert('Perfil atualizado com sucesso!');
-                  localStorage.setItem('usuario', JSON.stringify(usuarioAtualizado));
-                  
-                  // RECARREGAMENTO DA PÁGINA
-                  window.location.reload(); 
-                },
-                error: () => alert('Erro ao atualizar perfil.')
-              });
-            } else {
-              alert('Preencha todos os campos!');
-            }
+  const alerta = await this.alertController.create({
+    header: 'Editar Meu Perfil',
+    inputs: [
+      { name: 'nome', type: 'text', value: usuario.nome, placeholder: 'Nome' },
+      { name: 'login', type: 'text', value: usuario.login, placeholder: 'Login' },
+      { name: 'senha', type: 'password', placeholder: 'Nova Senha (deixe vazio para manter)' }
+    ],
+    buttons: [
+      { text: 'Cancelar', role: 'cancel' },
+      {
+        text: 'Salvar',
+        handler: (data) => {
+          if (!data.nome || !data.login) {
+            alert('Nome e login são obrigatórios.');
+            return false;
           }
+          const payload = {
+            nome: data.nome,
+            login: data.login,
+            senha: data.senha ?? ''   // vazio = mantém
+          };
+          this.authService.atualizarPerfil(payload).subscribe({
+            next: (resp) => {
+              const usuarioAtualizado = { ...usuario, ...resp };
+              localStorage.setItem('usuario', JSON.stringify(usuarioAtualizado));
+              this.authService.atualizarUsuarioLocal(usuarioAtualizado);
+              alert('Perfil atualizado com sucesso!');
+            },
+            error: (err) => {
+              if (err.status === 409) alert('Este login já está em uso.');
+              else if (err.status === 400) alert('Dados inválidos.');
+              else alert('Erro ao atualizar perfil.');
+            }
+          });
+          return true;
         }
-      ]
-    });
-    await alerta.present();
-  }
+      }
+    ]
+  });
+  await alerta.present();
+}
 }

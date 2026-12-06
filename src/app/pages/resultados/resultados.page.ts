@@ -6,8 +6,12 @@ import { AuthService } from '../../services/auth.service';
 import { 
   IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardContent, 
   IonSpinner, IonBadge, IonRefresher, IonRefresherContent, IonButton, IonIcon, IonText,
-  IonButtons, IonList, IonItem, IonLabel, IonHeader, IonToolbar, IonTitle
+  IonButtons, IonList, IonItem, IonLabel, IonHeader, IonToolbar, IonTitle,IonCardSubtitle
 } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { refreshOutline } from 'ionicons/icons';
+
+
 
 @Component({
   selector: 'app-resultados',
@@ -16,7 +20,7 @@ import {
   standalone: true,
   imports: [CommonModule, IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonSpinner, 
     IonBadge, IonRefresher, IonRefresherContent, IonButton, IonIcon, IonText, IonButtons, IonList, 
-    IonItem, IonLabel, IonHeader, IonToolbar, IonTitle]
+    IonItem, IonLabel, IonHeader, IonToolbar, IonTitle,IonCardSubtitle]
 })
 export class ResultadosPage implements OnInit {
   cargosAgrupados: any[] = [];
@@ -29,7 +33,7 @@ export class ResultadosPage implements OnInit {
     private eleicaoService: EleicaoService,
     private authService: AuthService,
     private cd: ChangeDetectorRef
-  ) {}
+  ) {addIcons({ refreshOutline })}
 
   ngOnInit() {
     const usuario = this.authService.usuarioLogadoValue;
@@ -43,64 +47,84 @@ export class ResultadosPage implements OnInit {
     this.carregarResultados();
   }
 
-  carregarResultados(event?: any) {
-    if (!event) this.carregando = true;
+carregarResultados(event?: any) {
+  if (!event) this.carregando = true;
 
-    this.eleicaoService.listar().subscribe(eleicoes => {
-      this.resultadoService.buscarResultados().subscribe({
-        next: (listaCandidatos) => {
-          
-          // 1. Filtra os candidatos se o perfil for CANDIDATO
-          let candidatosVisiveis = listaCandidatos;
-          let eleicoesVisiveis = eleicoes;
+  this.eleicaoService.listar().subscribe(eleicoes => {
+    const eleicoesValidas = eleicoes.filter((e: any) => e.status !== 'AGENDADA');
+    
+    let todosOsCargos: any[] = [];
+    let pendentes = eleicoesValidas.length;
 
-          if (this.perfilUsuario === 'CANDIDATO') {
-            const eu = listaCandidatos.find(c => c.nome === this.nomeCandidatoLogado);
-            if (eu) {
-              candidatosVisiveis = listaCandidatos.filter(c => c.cargo === eu.cargo);
-              eleicoesVisiveis = eleicoes.filter(e => e.cargo === eu.cargo);
-            } else {
-              candidatosVisiveis = [];
-              eleicoesVisiveis = [];
-            }
-          }
+    if (pendentes === 0) {
+      this.cargosAgrupados = [];
+      this.carregando = false;
+      this.cd.detectChanges();
+      if (event) event.target.complete();
+      return;
+    }
 
-          // 2. Agrupa usando a lista de ELEIÇÕES como base (para não esconder cargos vazios)
-          const agrupados = [];
+    for (const eleicao of eleicoesValidas) {
+      this.resultadoService.buscarApuracao(eleicao.id).subscribe({
+        next: (apuracao: any) => {
+          let cargosComStatus = [];
 
-          for (const eleicao of eleicoesVisiveis) {
-            const candidatosDoCargo = candidatosVisiveis.filter(c => c.cargo === eleicao.cargo);
-            
-            // Descobre o vencedor (mais votos)
-            let vencedor = null;
-            if (candidatosDoCargo.length > 0) {
-              const maxVotos = Math.max(...candidatosDoCargo.map(c => c.votos || 0));
-              if (maxVotos > 0) {
-                vencedor = candidatosDoCargo.find(c => (c.votos || 0) === maxVotos);
+          if (apuracao && apuracao.cargos && apuracao.cargos.length > 0) {
+            cargosComStatus = apuracao.cargos.map((c: any) => {
+              let vencedor = null;
+              if (c.candidatos && c.candidatos.length > 0 && c.candidatos[0].votos > 0) {
+                vencedor = c.candidatos[0];
               }
-            }
-
-            agrupados.push({
-              cargo: eleicao.cargo,
+              return {
+                cargo: c.cargo,
+                candidatos: c.candidatos || [],
+                status: eleicao.status,
+                vencedor: vencedor,
+                expandido: false,
+                data: eleicao.data,  
+                turno: eleicao.turno
+              };
+            });
+          } else {
+            cargosComStatus.push({
+              cargo: 'Sem candidatos cadastrados',
+              candidatos: [],
               status: eleicao.status,
-              vencedor: vencedor,
-              candidatos: candidatosDoCargo,
-              expandido: false
+              vencedor: null,
+              expandido: false,
+              data: eleicao.data,   
+              turno: eleicao.turno   
             });
           }
 
-          this.cargosAgrupados = agrupados;
-          this.carregando = false;
-          this.cd.detectChanges();
-          if (event) event.target.complete();
+          todosOsCargos = [...todosOsCargos, ...cargosComStatus];
+          
+          pendentes--;
+          if (pendentes === 0) this.finalizar(todosOsCargos, event);
         },
-        error: () => {
-          this.carregando = false;
-          this.cd.detectChanges();
-          if (event) event.target.complete();
+        error: (err) => {
+          console.error('Erro na apuração', eleicao.id, err);
+          pendentes--;
+          if (pendentes === 0) this.finalizar(todosOsCargos, event);
         }
       });
-    });
+    }
+  });
+}
+
+  finalizar(todosOsCargos: any[], event?: any) {
+    console.log('Cargos que chegaram do backend:', todosOsCargos);
+    
+    if (this.perfilUsuario === 'CANDIDATO') {
+
+      this.cargosAgrupados = todosOsCargos; 
+    } else {
+      this.cargosAgrupados = todosOsCargos;
+    }
+
+    this.carregando = false;
+    this.cd.detectChanges();
+    if (event) event.target.complete();
   }
 
   toggleCandidatos(item: any) {

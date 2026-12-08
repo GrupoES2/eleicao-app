@@ -1,0 +1,40 @@
+name: Testes da API
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  eleicoes-app:
+    name: cadastro e apuração
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: api/eleicoes-app/pom.xml
+
+      - name: Roda a suíte
+        working-directory: api/eleicoes-app
+        run: chmod +x mvnw && ./mvnw -B -ntp test
+
+  votacao:
+    name: urna
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: api/votacao/pom.xml
+
+      - name: Roda a suíte
+        working-directory: api/votacao
+        run: chmod +x mvnw && ./mvnw -B -ntp test

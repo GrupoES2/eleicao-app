@@ -1,0 +1,1643 @@
+{
+  "info": {
+    "name": "Eleicao Eletronica - roteiro de demonstracao",
+    "description": "Rode as pastas em ordem (Runner ou uma a uma). Suba antes os dois servicos: cadastro (8080) e urna (8081). Cada execucao cria dados novos, entao pode ser repetida. Chefe inicial: chefe / chefe123.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "cadastro",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "urna",
+      "value": "http://localhost:8081"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// gera um sufixo novo por execucao (logins e titulos de eleitor nao podem repetir)",
+          "if (!pm.collectionVariables.get('sufixo')) {",
+          "  const t = String(Date.now());",
+          "  pm.collectionVariables.set('sufixo', t.slice(-8));",
+          "  pm.collectionVariables.set('titulo', '9' + t.slice(-11));",
+          "  pm.collectionVariables.set('titulo2', '8' + t.slice(-11));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Autenticacao",
+      "description": "Login por perfil. O token e aceito pelo cadastro (8080) e pela urna (8081).",
+      "item": [
+        {
+          "name": "1.1 Login do chefe",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{cadastro}}/auth/login",
+            "description": "Chefe criado na primeira inicializacao. Guarda o token em {{chefeToken}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"chefe\",\n  \"senha\": \"chefe123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// cada execucao da colecao comeca com logins e titulos novos",
+                  "const t = String(Date.now());",
+                  "pm.collectionVariables.set('sufixo', t.slice(-8));",
+                  "pm.collectionVariables.set('titulo', '9' + t.slice(-11));",
+                  "pm.collectionVariables.set('titulo2', '8' + t.slice(-11));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('chefeToken', j.token);",
+                  "pm.test('perfil CHEFE', () => pm.expect(j.usuario.perfil).to.eql('CHEFE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2 Senha errada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{cadastro}}/auth/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"chefe\",\n  \"senha\": \"errada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3 Endpoint do chefe sem token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{cadastro}}/eleitores",
+            "description": "Sem autenticacao: 401."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Cadastro (CHEFE)",
+      "description": "Eleicao, candidatos e eleitores. Cada alteracao vira um evento enviado a urna.",
+      "item": [
+        {
+          "name": "2.1 Cadastrar eleicao",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": \"2030-10-06\",\n  \"turno\": 1,\n  \"horarioAbertura\": \"08:00\",\n  \"horarioEncerramento\": \"17:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.collectionVariables.set('eleicaoId', j.id);",
+                  "pm.test('nasce AGENDADA', () => pm.expect(j.status).to.eql('AGENDADA'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 Cadastrar candidato a Presidente (Ana, 13)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/candidatos",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Ana Lima\",\n  \"login\": \"ana{{sufixo}}\",\n  \"senha\": \"ana123\",\n  \"numero\": 13,\n  \"partido\": \"PX\",\n  \"cargo\": \"PRESIDENTE\",\n  \"eleicaoId\": \"{{eleicaoId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('candAnaId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 Cadastrar candidato a Presidente (Beto, 22)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/candidatos",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Beto Reis\",\n  \"login\": \"beto{{sufixo}}\",\n  \"senha\": \"beto123\",\n  \"numero\": 22,\n  \"partido\": \"PY\",\n  \"cargo\": \"PRESIDENTE\",\n  \"eleicaoId\": \"{{eleicaoId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('candBetoId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.4 Cadastrar candidato a Governador (Gil, 45)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/candidatos",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Gil Matos\",\n  \"login\": \"gil{{sufixo}}\",\n  \"senha\": \"gil123\",\n  \"numero\": 45,\n  \"partido\": \"PZ\",\n  \"cargo\": \"GOVERNADOR\",\n  \"eleicaoId\": \"{{eleicaoId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('candGilId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.5 Regra: numero repetido no mesmo cargo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/candidatos",
+            "description": "O numero e unico por cargo e eleicao: 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Outro\",\n  \"login\": \"outro{{sufixo}}\",\n  \"senha\": \"abc123\",\n  \"numero\": 13,\n  \"partido\": \"PX\",\n  \"cargo\": \"PRESIDENTE\",\n  \"eleicaoId\": \"{{eleicaoId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.6 Cadastrar eleitor 1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleitores",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Maria Souza\",\n  \"login\": \"maria{{sufixo}}\",\n  \"senha\": \"maria123\",\n  \"tituloEleitor\": \"{{titulo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('eleitor1Id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.7 Cadastrar eleitor 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleitores",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Joao Pinto\",\n  \"login\": \"joao{{sufixo}}\",\n  \"senha\": \"joao123\",\n  \"tituloEleitor\": \"{{titulo2}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('eleitor2Id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.8 Consultar eleitores",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleitores",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('lista nao vazia', () => pm.expect(pm.response.json().length > 0).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.9 Alterar eleitor 1",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleitores/{{eleitor1Id}}",
+            "description": "Senha vazia mantem a atual.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Maria Souza Lima\",\n  \"login\": \"maria{{sufixo}}\",\n  \"senha\": \"\",\n  \"tituloEleitor\": \"{{titulo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('nome alterado', () => pm.expect(pm.response.json().nome).to.eql('Maria Souza Lima'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.10 Consultar candidatos da eleicao",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/candidatos?eleicaoId={{eleicaoId}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('3 candidatos', () => pm.expect(pm.response.json().length).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.11 Consultar situacao da eleicao",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('AGENDADA', () => pm.expect(pm.response.json().status).to.eql('AGENDADA'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Perfis",
+      "description": "Cada perfil enxerga so o que lhe cabe.",
+      "item": [
+        {
+          "name": "3.1 Login do eleitor 1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{cadastro}}/auth/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"maria{{sufixo}}\",\n  \"senha\": \"maria123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('eleitor1Token', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2 Login do eleitor 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{cadastro}}/auth/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"joao{{sufixo}}\",\n  \"senha\": \"joao123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('eleitor2Token', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.3 Login do candidato a Governador",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{cadastro}}/auth/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"gil{{sufixo}}\",\n  \"senha\": \"gil123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('candidatoToken', pm.response.json().token);",
+                  "pm.test('perfil CANDIDATO', () => pm.expect(pm.response.json().usuario.perfil).to.eql('CANDIDATO'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.4 Eleitor tenta usar endpoint do chefe",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleitores",
+            "description": "Perfil sem permissao: 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.5 Eleitor tenta abrir a eleicao",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}/abertura",
+            "description": "So o chefe abre e encerra: 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Antes da abertura",
+      "description": "A votacao so acontece com a eleicao ABERTA.",
+      "item": [
+        {
+          "name": "4.1 Cedula com a eleicao AGENDADA (urna)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/candidatos",
+            "description": "A urna ja tem a copia da eleicao, mas ela nao esta aberta: 409."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// aguarda o evento do cadastro chegar a urna (o publicador entrega em ~0,2 s)",
+                  "const t = Date.now(); while (Date.now() - t < 1500) {}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.2 Votar com a eleicao AGENDADA (urna)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candAnaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Abertura (CHEFE)",
+      "description": "Somente o chefe abre e encerra a votacao.",
+      "item": [
+        {
+          "name": "5.1 Abrir a votacao",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}/abertura",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('ABERTA', () => pm.expect(pm.response.json().status).to.eql('ABERTA'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.2 Abrir de novo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}/abertura",
+            "description": "Transicao invalida: 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Votacao (ELEITOR, na urna)",
+      "description": "Registrar e depois confirmar. Um voto por cargo.",
+      "item": [
+        {
+          "name": "6.1 Cedula",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/candidatos",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// aguarda o evento do cadastro chegar a urna (o publicador entrega em ~0,2 s)",
+                  "const t = Date.now(); while (Date.now() - t < 1000) {}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('3 candidatos na cedula', () => pm.expect(pm.response.json().length).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.2 Registrar voto para Presidente (Ana)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos",
+            "description": "Ainda nao e definitivo: pode ser trocado registrando de novo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candAnaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('nao confirmado', () => pm.expect(pm.response.json().confirmado).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.3 Confirmar voto para Presidente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos/confirmacao",
+            "description": "A resposta diz o cargo, nunca em quem o eleitor votou.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candAnaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('confirmado', () => pm.expect(pm.response.json().confirmado).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.4 Regra: segundo voto no mesmo cargo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos",
+            "description": "Um voto por cargo: 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candBetoId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.5 Registrar voto para Governador (Gil)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candGilId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.6 Confirmar voto para Governador",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos/confirmacao",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candGilId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.7 Cargos ja votados pelo eleitor 1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/participacao",
+            "description": "Mostra os cargos, nao os candidatos (sigilo)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('2 cargos', () => pm.expect(pm.response.json().cargosVotados.length).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.8 Regra: chefe nao vota",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos",
+            "description": "Usuario que nao e eleitor: 403.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candAnaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.9 Regra: candidato nao vota",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{candidatoToken}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candAnaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.10 Eleitor 2 registra voto para Presidente (Ana)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor2Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candAnaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.11 Regra: confirmar candidato diferente do registrado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor2Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos/confirmacao",
+            "description": "Registrou Ana, tenta confirmar Beto: 422.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candBetoId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.12 Eleitor 2 confirma voto para Presidente (Ana)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor2Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos/confirmacao",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candAnaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Acompanhamento",
+      "description": "Votos por candidato, atualizados a cada voto confirmado.",
+      "item": [
+        {
+          "name": "7.1 Eleitor acompanha todos os cargos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}/apuracao",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('parcial enquanto aberta', () => pm.expect(j.parcial).to.eql(true));",
+                  "pm.test('2 cargos', () => pm.expect(j.cargos.length).to.eql(2));",
+                  "pm.test('Presidente com 2 votos no total', () => pm.expect(j.cargos.find(c => c.cargo === 'PRESIDENTE').totalVotos).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.2 Candidato a Governador ve so o proprio cargo",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{candidatoToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}/apuracao",
+            "description": "Nao ve os resultados de Presidente."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('1 cargo', () => pm.expect(j.cargos.length).to.eql(1));",
+                  "pm.test('GOVERNADOR', () => pm.expect(j.cargos[0].cargo).to.eql('GOVERNADOR'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Exclusao de candidato",
+      "description": "O cadastro pergunta a urna antes de excluir.",
+      "item": [
+        {
+          "name": "8.1 Regra: candidato que ja recebeu voto",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/candidatos/{{candAnaId}}",
+            "description": "A urna informa que ha votos: 409 e o candidato permanece."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "8.2 Candidato sem votos pode ser excluido",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/candidatos/{{candBetoId}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Encerramento e resultado",
+      "description": "Depois de encerrar nenhum voto e aceito; o resultado final fica disponivel.",
+      "item": [
+        {
+          "name": "9.1 Resultado antes de encerrar",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}/resultado",
+            "description": "Ainda ABERTA: 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.2 Encerrar a votacao",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{chefeToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}/encerramento",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('ENCERRADA', () => pm.expect(pm.response.json().status).to.eql('ENCERRADA'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.3 Regra: votar depois de encerrada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor2Token}}"
+              }
+            ],
+            "url": "{{urna}}/eleicoes/{{eleicaoId}}/votos",
+            "description": "Eleicao encerrada: 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"candidatoId\": \"{{candGilId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// aguarda o evento do cadastro chegar a urna (o publicador entrega em ~0,2 s)",
+                  "const t = Date.now(); while (Date.now() - t < 1000) {}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.4 Resultado final (eleitor)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}/resultado",
+            "description": "Votos por candidato e o mais votado de cada cargo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const p = j.cargos.find(c => c.cargo === 'PRESIDENTE');",
+                  "pm.test('Ana venceu Presidente com 2 votos', () => pm.expect(p.vencedor.nome + ':' + p.vencedor.votos).to.eql('Ana Lima:2'));",
+                  "const g = j.cargos.find(c => c.cargo === 'GOVERNADOR');",
+                  "pm.test('Gil venceu Governador com 1 voto', () => pm.expect(g.vencedor.nome + ':' + g.vencedor.votos).to.eql('Gil Matos:1'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.5 Resultado final (candidato a Governador)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{candidatoToken}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}/resultado",
+            "description": "So o cargo em que concorre."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('1 cargo', () => pm.expect(pm.response.json().cargos.length).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9.6 Acompanhamento deixa de ser parcial",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{eleitor1Token}}"
+              }
+            ],
+            "url": "{{cadastro}}/eleicoes/{{eleicaoId}}/apuracao",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('nao parcial', () => pm.expect(pm.response.json().parcial).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Documentacao",
+      "description": "OpenAPI gerado a partir do codigo. A UI fica em /swagger-ui.html em cada servico.",
+      "item": [
+        {
+          "name": "10.1 OpenAPI do cadastro",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{cadastro}}/v3/api-docs",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10.2 OpenAPI da urna",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{urna}}/v3/api-docs",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

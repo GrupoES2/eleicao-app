@@ -75,15 +75,18 @@ public class SecurityConfig {
         return http.build();
     }
 
-    @Bean
-    CorsConfigurationSource corsConfigurationSource(@Value("${cors.origens}") String origens) {
-        CorsConfiguration configuracao = new CorsConfiguration();
-        // lista separada por virgula em cors.origens
-        configuracao.setAllowedOrigins(Arrays.stream(origens.split(",")).map(String::trim).filter(o -> !o.isEmpty()).toList());
-        configuracao.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        configuracao.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-        UrlBasedCorsConfigurationSource fonte = new UrlBasedCorsConfigurationSource();
-        fonte.registerCorsConfiguration("/**", configuracao);
-        return fonte;
-    }
+  @Bean
+CorsConfigurationSource corsConfigurationSource(@Value("${cors.origens}") String origens) {
+    CorsConfiguration configuracao = new CorsConfiguration();
+
+    configuracao.setAllowedOriginPatterns(List.of("*")); 
+    
+    configuracao.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+    configuracao.setAllowedHeaders(List.of("*"));  // libera de forma geral 
+    configuracao.setAllowCredentials(true); // Obrigatório para o app funcionar
+    
+    UrlBasedCorsConfigurationSource fonte = new UrlBasedCorsConfigurationSource();
+    fonte.registerCorsConfiguration("/**", configuracao);
+    return fonte;
+}
 }

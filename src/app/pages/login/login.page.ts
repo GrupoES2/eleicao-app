@@ -60,8 +60,15 @@ export class LoginPage {
         }
     },
     error: (err: any) => {
-      this.carregando = false;
-      this.erro = err.message || 'Falha na comunicação com a API';}
+  this.carregando = false;
+  if (err.status === 0) {
+    this.erro = 'Não consegui alcançar o servidor. Verifique a rede.';
+  } else if (err.status === 401 || err.status === 403) {
+    this.erro = 'Login ou senha inválidos.';
+  } else {
+    this.erro = 'Erro ao entrar. Tente novamente.';
+  }
+}
   });
 }
 clean(){

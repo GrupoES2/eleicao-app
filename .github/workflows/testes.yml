@@ -18,9 +18,17 @@ jobs:
           cache: maven
           cache-dependency-path: api/eleicoes-app/pom.xml
 
-      - name: Roda a suíte
+      - name: Lint
         working-directory: api/eleicoes-app
-        run: chmod +x mvnw && ./mvnw -B -ntp test
+        run: chmod +x mvnw && ./mvnw -B -ntp org.apache.maven.plugins:maven-checkstyle-plugin:3.6.0:check -Dcheckstyle.config.location=../checkstyle.xml -Dcheckstyle.includeTestSourceDirectory=true
+
+      - name: Testes unitários
+        working-directory: api/eleicoes-app
+        run: ./mvnw -B -ntp -DfailIfNoTests=true -Dtest='!CadastroIntegrationTest,!ApuracaoIntegrationTest,!PerfilComServidorRealTest' test
+
+      - name: Testes de integração
+        working-directory: api/eleicoes-app
+        run: ./mvnw -B -ntp -DfailIfNoTests=true -Dtest='CadastroIntegrationTest,ApuracaoIntegrationTest,PerfilComServidorRealTest' test
 
   votacao:
     name: urna
@@ -35,6 +43,14 @@ jobs:
           cache: maven
           cache-dependency-path: api/votacao/pom.xml
 
-      - name: Roda a suíte
+      - name: Lint
         working-directory: api/votacao
-        run: chmod +x mvnw && ./mvnw -B -ntp test
+        run: chmod +x mvnw && ./mvnw -B -ntp org.apache.maven.plugins:maven-checkstyle-plugin:3.6.0:check -Dcheckstyle.config.location=../checkstyle.xml -Dcheckstyle.includeTestSourceDirectory=true
+
+      - name: Testes unitários
+        working-directory: api/votacao
+        run: ./mvnw -B -ntp -DfailIfNoTests=true -Dtest='!VotacaoIntegracaoTest,!PerfilComServidorRealTest' test
+
+      - name: Testes de integração
+        working-directory: api/votacao
+        run: ./mvnw -B -ntp -DfailIfNoTests=true -Dtest='VotacaoIntegracaoTest,PerfilComServidorRealTest' test
